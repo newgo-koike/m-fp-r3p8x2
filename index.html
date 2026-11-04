@@ -219,6 +219,7 @@
   <nav class="side-nav">
     <button class="tab-btn active" data-tab="self"><span class="nav-icon">📈</span>自分の実績</button>
     <button class="tab-btn" data-tab="team"><span class="nav-icon">👥</span>チームの実績</button>
+    <button class="tab-btn" data-tab="annual"><span class="nav-icon"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M1.5 6.5h13M1.5 10h13M6 6.5v7"/></svg></span>年次集計</button>
     <button class="tab-btn" data-tab="sub"><span class="nav-icon">📊</span>詳細データ</button>
   </nav>
   <div class="year-selector" id="year-selector-wrap">
@@ -389,6 +390,21 @@
 <div id="member-table-wrap" style="display:none; margin-bottom:24px;"></div>
 
 </div><!-- /tab-team -->
+
+<div id="tab-annual" class="tab-pane">
+<div class="section-label">全期間 ・ 年次集計 <span class="meta">スプレッドシート「年次集計」タブと同じ項目</span></div>
+
+<section class="card" style="margin-bottom:24px;">
+  <h2 class="chart-title">年合計（最終行は通算の収入累計）</h2>
+  <div id="annual-total-table"></div>
+</section>
+
+<section class="card" style="margin-bottom:24px;">
+  <h2 class="chart-title">月平均</h2>
+  <div id="annual-avg-table"></div>
+  <div class="legend-note">月平均は「合計 ÷ 入力月数」。途中の年でも公平に比較できる</div>
+</section>
+</div><!-- /tab-annual -->
 
 <div id="tab-sub" class="tab-pane">
 <!-- ===================== 全期間: 年別サマリーテーブル ===================== -->
@@ -1151,6 +1167,37 @@ document.getElementById("heatmap-b").innerHTML = `
     </tbody></table></div>`;
 }
 
+/* ---------------- 年次集計タブ ---------------- */
+{
+  const fmtCount = v => v.toFixed(1);
+  const cols = [
+    { key: "commission", label: "コミッション", fmt: fmtYen, cls: "acc" },
+    { key: "kojin_f", label: "個人F", fmt: fmtYen },
+    { key: "team_f", label: "チームF合計", fmt: fmtYen },
+    { key: "f_total", label: "個人＋チームF合計", fmt: fmtYen },
+    { key: "insurance", label: "個人保険本数", fmt: fmtCount },
+    { key: "bb", label: "BB", fmt: fmtCount },
+    { key: "b_income", label: "B収入", fmt: fmtYen, cls: "acc2" },
+  ];
+  const groups = [
+    ...allYears.map(y => ({ label: `${y}年`, rows: DATA.filter(r => r.year === y) })),
+    { label: "通算", rows: DATA, isTotal: true },
+  ];
+  const buildTable = (perMonth, withRatio) => {
+    const head = `<th>年</th><th>月数</th>${cols.map(c => `<th>${c.label}</th>`).join("")}${withRatio ? "<th>B収入割合</th>" : ""}`;
+    const body = groups.map(g => {
+      const divisor = perMonth ? g.rows.length : 1;
+      const cells = cols.map(c => `<td${c.cls ? ` class="${c.cls}"` : ""}>${c.fmt(sum(g.rows, c.key) / divisor)}</td>`).join("");
+      const commission = sum(g.rows, "commission");
+      const ratio = withRatio ? `<td>${fmtRatio(commission > 0 ? sum(g.rows, "b_income") / commission : 0)}</td>` : "";
+      return `<tr${g.isTotal ? ' class="total"' : ""}><td>${g.label}</td><td>${g.rows.length}</td>${cells}${ratio}</tr>`;
+    }).join("");
+    return `<div class="table-wrap"><table class="data"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+  };
+  document.getElementById("annual-total-table").innerHTML = buildTable(false, true);
+  document.getElementById("annual-avg-table").innerHTML = buildTable(true, false);
+}
+
 /* ---------------- 動的: 選択年で再描画 ---------------- */
 const charts = {};
 
@@ -1487,7 +1534,7 @@ select.addEventListener("change", () => renderYearView(select.value));
 renderYearView(latestYear);
 
 /* ================== タブ切り替え ================== */
-const tabMap = { self: "tab-self", team: "tab-team", sub: "tab-sub" };
+const tabMap = { self: "tab-self", team: "tab-team", annual: "tab-annual", sub: "tab-sub" };
 const yearSelectorWrap = document.getElementById("year-selector-wrap");
 
 document.querySelectorAll(".tab-btn").forEach(btn => {
